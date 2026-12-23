@@ -32,15 +32,25 @@ To create a mirror, start by creating a repository locally and creating a branch
    mkdir -p "${gh_repo_name}/.github/workflows"
    wget -O "${gh_repo_name}/.github/workflows/${gh_action_filename}" "https://github.com/warren-bank/github-action-git-svn-fetch-template/raw/git-svn-fetch/.github/workflows/mirror.yml"
    
-   # optional: edit the workflow file to make configuration changes before commit
-   #   - name of the default GitHub branch that holds this workflow file (default: 'git-svn-fetch')
-   #   - schedule for running the cron job (default: '0 0 * * *' → every day at 00:00 → 12:00 AM midnight)
+   # edit the workflow file
+   if [ ! "$gh_default_branch_name" == "git-svn-fetch" ];then
+     sed -i "s/- git-svn-fetch/- ${gh_default_branch_name}/g" "${gh_repo_name}/.github/workflows/${gh_action_filename}"
+   fi
+   
+   echo 'optional: manually edit the workflow file to make additional configuration changes before commit'
+   echo '  - name of the default GitHub branch that holds this workflow file (default: "git-svn-fetch")'
+   echo '  - schedule for running the cron job (default: "0 0 * * *" → every day at 00:00 → 12:00 AM midnight)'
+   echo ''
+   read -n 1 -s -r -p 'Press any key to continue...'
+   echo ''
    
    cd "$gh_repo_name"
    git init
    git remote add origin "git@github.com:${gh_user_name}/${gh_repo_name}.git"
    git checkout --orphan "$gh_default_branch_name"
-   git push origin "$gh_default_branch_name"
+   git add --all .
+   git commit -m "$gh_default_branch_name"
+   git push -f origin "$gh_default_branch_name"
    ```
 
 ## Configuration
