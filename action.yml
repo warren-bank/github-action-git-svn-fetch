@@ -1,0 +1,123 @@
+name: "git svn fetch"
+branding:
+  icon: 'download-cloud'
+  color: 'white'
+description: "Mirror a SVN repository to GitHub with metadata and support for automatic scheduled updates. Note: only TRUNK is supported."
+
+inputs:
+  GIT_SVN_VERSION:
+    description: "version of git-svn to install"
+    required: true
+    default: "1:2.53.0-1ubuntu1.2"
+  LOCAL_GIT_BRANCH:
+    description: "name of target branch in local GIT repository"
+    required: true
+    default: "main"
+  REMOTE_SVN_REPO_URL:
+    description: "URL of remote SVN repository"
+    required: true
+  REMOTE_SVN_USERNAME:
+    description: "username of remote SVN repository"
+    required: false
+  REMOTE_SVN_PASSWORD:
+    description: "password of remote SVN repository"
+    required: false
+  USE_STDLAYOUT:
+    description: "any non-empty value causes 'git svn init' to include the '--stdlayout' option"
+    required: false
+  HARD_RESET:
+    description: "any non-empty value causes LOCAL_GIT_BRANCH to be deleted and recreated prior to fetch"
+    required: false
+
+runs:
+  using: "composite"
+  steps:
+    - name: Checkout GitHub repository
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.LOCAL_GIT_BRANCH }}
+        fetch-depth: 0 # Full history is required for git-svn to map commits
+
+    - name: Install Subversion and git-svn
+      env:
+        GIT_SVN_VERSION: ${{ inputs.GIT_SVN_VERSION }}
+      run: |
+        sudo apt-get update
+        sudo apt-mark unhold git
+        sudo apt-cache policy subversion git git-man git-svn
+        sudo apt-get install -y --allow-downgrades subversion "git=${GIT_SVN_VERSION}" "git-man=${GIT_SVN_VERSION}" "git-svn=${GIT_SVN_VERSION}"
+
+    - name: Cache git-svn metadata
+      uses: actions/cache@v4
+      with:
+        path: |
+          .git/svn
+          .git/refs/remotes/git-svn
+        key: git-svn-${{ github.sha }}
+        restore-keys: |
+          git-svn-
+
+    - name: Hard reset branch in GitHub repository
+      env:
+        LOCAL_GIT_BRANCH: ${{ inputs.LOCAL_GIT_BRANCH }}
+        HARD_RESET: ${{ inputs.HARD_RESET }}
+      run: |
+        if ! git show-ref --verify --quiet "refs/heads/${LOCAL_GIT_BRANCH}";then
+          # initialize a new GitHub repository
+          #
+          git checkout --orphan "$LOCAL_GIT_BRANCH"
+        elif [ -n "$HARD_RESET" ];then
+          # required after changing layout (--stdlayout) or metadata (--no-metadata) configurations
+          #
+          # Remove all [svn-remote] sections from .git/config
+          git config --local --name-only --get-regexp '^svn-remote\.' 2>/dev/null | sed 's/\.[^.]*$//' | sort -u | xargs -r -n 1 git config --local --remove-section
+          # Delete the .git/svn metadata directory
+          rm -rf .git/svn
+          # Delete any loose or packed SVN refs
+          git for-each-ref --format='%(refname)' 'refs/remotes/*svn*' | xargs -r -n 1 git update-ref -d
+          # Switch to an empty, history-free branch
+          git checkout --orphan "temp_$(date +'%Y%m%d%H%M%S%N')"
+          # Delete your old local branch
+          git branch -D "$LOCAL_GIT_BRANCH"
+          # Clean out all files from the working directory and staging area
+          git rm -rf . 2>/dev/null || true
+          # Create new local branch with old name
+          git checkout --orphan "$LOCAL_GIT_BRANCH"
+        fi
+
+    - name: Initialize git-svn (if not cached)
+      env:
+        REMOTE_SVN_REPO_URL: ${{ inputs.REMOTE_SVN_REPO_URL }}
+        USE_STDLAYOUT: ${{ inputs.USE_STDLAYOUT }}
+      run: |
+        if [ -n "$USE_STDLAYOUT" ];then
+          git svn init --stdlayout "$REMOTE_SVN_REPO_URL"
+        else
+          git svn init "$REMOTE_SVN_REPO_URL"
+        fi
+
+    - name: Fetch new revisions from SVN
+      env:
+        REMOTE_SVN_REPO_URL: ${{ inputs.REMOTE_SVN_REPO_URL }}
+        REMOTE_SVN_USERNAME: ${{ inputs.REMOTE_SVN_USERNAME }}
+        REMOTE_SVN_PASSWORD: ${{ inputs.REMOTE_SVN_PASSWORD }}
+      run: |
+        if [ -n "$REMOTE_SVN_USERNAME" -a -n "$REMOTE_SVN_PASSWORD" ];then
+          svn log -l 1 --username "$REMOTE_SVN_USERNAME" --password "$REMOTE_SVN_PASSWORD" "$REMOTE_SVN_REPO_URL"
+          git svn fetch --username "$REMOTE_SVN_USERNAME"
+        else
+          git svn fetch
+        fi
+        git log --oneline --decorate -3 refs/remotes/git-svn
+        git merge --no-commit --ff-only refs/remotes/git-svn
+
+    - name: Push updates to GitHub
+      env:
+        LOCAL_GIT_BRANCH: ${{ inputs.LOCAL_GIT_BRANCH }}
+        HARD_RESET: ${{ inputs.HARD_RESET }}
+      run: |
+        if [ -n "$HARD_RESET" ];then
+          git push -f origin "$LOCAL_GIT_BRANCH"
+        else
+          git push origin "$LOCAL_GIT_BRANCH"
+        fi
