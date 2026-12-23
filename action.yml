@@ -35,7 +35,6 @@ runs:
     - name: Checkout GitHub repository
       uses: actions/checkout@v4
       with:
-        ref: ${{ inputs.LOCAL_GIT_BRANCH }}
         fetch-depth: 0 # Full history is required for git-svn to map commits
 
     - name: Install Subversion and git-svn
@@ -58,7 +57,7 @@ runs:
         restore-keys: |
           git-svn-
 
-    - name: Hard reset branch in GitHub repository
+    - name: Initialize target branch in local GIT repository
       env:
         LOCAL_GIT_BRANCH: ${{ inputs.LOCAL_GIT_BRANCH }}
         HARD_RESET: ${{ inputs.HARD_RESET }}
@@ -85,6 +84,13 @@ runs:
           git rm -rf . 2>/dev/null || true
           # Create new local branch with old name
           git checkout --orphan "$LOCAL_GIT_BRANCH"
+        else
+          # update existing branch
+          #
+          # Clean out all files from the working directory and staging area
+          git rm -rf . 2>/dev/null || true
+          # Checkout local branch
+          git checkout -f "$LOCAL_GIT_BRANCH"
         fi
 
     - name: Initialize git-svn (if not cached)
