@@ -41,6 +41,7 @@ runs:
     - name: Install Subversion and git-svn
       env:
         GIT_SVN_VERSION: ${{ inputs.GIT_SVN_VERSION }}
+      shell: bash
       run: |
         sudo apt-get update
         sudo apt-mark unhold git
@@ -61,6 +62,7 @@ runs:
       env:
         LOCAL_GIT_BRANCH: ${{ inputs.LOCAL_GIT_BRANCH }}
         HARD_RESET: ${{ inputs.HARD_RESET }}
+      shell: bash
       run: |
         if ! git show-ref --verify --quiet "refs/heads/${LOCAL_GIT_BRANCH}";then
           # initialize a new GitHub repository
@@ -89,6 +91,7 @@ runs:
       env:
         REMOTE_SVN_REPO_URL: ${{ inputs.REMOTE_SVN_REPO_URL }}
         USE_STDLAYOUT: ${{ inputs.USE_STDLAYOUT }}
+      shell: bash
       run: |
         if [ -n "$USE_STDLAYOUT" ];then
           git svn init --stdlayout "$REMOTE_SVN_REPO_URL"
@@ -101,6 +104,7 @@ runs:
         REMOTE_SVN_REPO_URL: ${{ inputs.REMOTE_SVN_REPO_URL }}
         REMOTE_SVN_USERNAME: ${{ inputs.REMOTE_SVN_USERNAME }}
         REMOTE_SVN_PASSWORD: ${{ inputs.REMOTE_SVN_PASSWORD }}
+      shell: bash
       run: |
         if [ -n "$REMOTE_SVN_USERNAME" -a -n "$REMOTE_SVN_PASSWORD" ];then
           svn log -l 1 --username "$REMOTE_SVN_USERNAME" --password "$REMOTE_SVN_PASSWORD" "$REMOTE_SVN_REPO_URL"
@@ -115,6 +119,7 @@ runs:
       env:
         LOCAL_GIT_BRANCH: ${{ inputs.LOCAL_GIT_BRANCH }}
         HARD_RESET: ${{ inputs.HARD_RESET }}
+      shell: bash
       run: |
         if [ -n "$HARD_RESET" ];then
           git push -f origin "$LOCAL_GIT_BRANCH"
