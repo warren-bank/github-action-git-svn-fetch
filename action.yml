@@ -32,6 +32,21 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Validate required inputs
+      env:
+        GIT_SVN_VERSION: ${{ inputs.GIT_SVN_VERSION }}
+        LOCAL_GIT_BRANCH: ${{ inputs.LOCAL_GIT_BRANCH }}
+        REMOTE_SVN_REPO_URL: ${{ inputs.REMOTE_SVN_REPO_URL }}
+      shell: bash
+      run: |
+        required_vars=("GIT_SVN_VERSION" "LOCAL_GIT_BRANCH" "REMOTE_SVN_REPO_URL")
+        for var in "${required_vars[@]}";do
+          if [[ -z "${!var}" ]];then
+            echo "Error: Input variable '$var' cannot be empty."
+            exit 1
+          fi
+        done
+
     - name: Checkout GitHub repository
       uses: actions/checkout@v4
       with:
